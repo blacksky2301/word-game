@@ -14,7 +14,7 @@ A word game for the Make.Fun "Build a Word Game People Want to Play" bounty.
 - Words landed inside 8 seconds of each other CHAIN up to x5. A word with the banned letter dies and breaks the chain.
 - 12 medals, 3 hints per game (H reveals a hidden word), best word, accuracy, and a results screen.
 - All art is drawn in code on canvas; all sound is synthesised with WebAudio. No network requests, no external files: `game/index.html` plays offline.
-- Dictionary: 14,518 English words (3-8 letters), gzip-packed into one line in `game/src/words.js`, decoded at load into a trie.
+- Dictionary: 28,410 English words (3-8 letters), gzip-packed into one line in `game/src/words.js`, decoded at load into a trie. v2 doubled the dictionary: the v1 base (14,518) missed 100 of 682 common words players try (14.7%); v2 adds inflected forms (-s/-es/-ed/-ing/-ly/-ful/-less/-er/-est) and common base words, and misses 0 of 682.
 
 Play locally: `node serve.ts`, then open http://localhost:8080.
 
