@@ -132,7 +132,7 @@ function drawTopBar(ctx, game) {
     ctx.fill();
   }
   const secs = Math.ceil(game.timeLeftMs / 1000);
-  text(ctx, `${secs}s`, 840, 52, 'bold 15px Arial, sans-serif', frac <= 0.2 && Math.floor(performance.now() / 300) % 2 === 0 ? C.red : C.paper, 'left', 'middle');
+  text(ctx, `${secs}s`, 840, 52, 'bold 18px Arial, sans-serif', frac <= 0.2 && Math.floor(performance.now() / 300) % 2 === 0 ? C.red : C.paper, 'left', 'middle');
   // Score, huge, right.
   text(ctx, 'SCORE', 1260, 24, 'bold 15px Arial, sans-serif', C.goldSoft, 'right');
   text(ctx, game.score.toLocaleString('en-US'), 1260, 58, 'bold 34px Arial, sans-serif', C.paper, 'right');
@@ -203,7 +203,7 @@ function drawLeftPanel(ctx, game, ui) {
   y += 78;
   // Controls.
   text(ctx, 'CLICK / DRAG letters · TYPE to spell · ENTER score', x + 4, y + 18, '13px Arial, sans-serif', '#8b93a5');
-  text(ctx, 'BACKSPACE undo · ESC clear · H hint · M mute', x + 4, y + 38, '13px Arial, sans-serif', '#8b93a5');
+  text(ctx, 'BACKSPACE undo · ESC clear · TAB hint', x + 4, y + 38, '13px Arial, sans-serif', '#8b93a5');
 }
 
 function drawRightPanel(ctx, game, ui, now) {
@@ -221,7 +221,7 @@ function drawRightPanel(ctx, game, ui, now) {
   panel(ctx, x, y, 328, 84, C.bg2, '#2c3750');
   text(ctx, `HINTS  ${game.hintsLeft}/${GAME.hintsPerGame}`, x + 16, y + 28, 'bold 16px Arial, sans-serif', C.paper);
   text(ctx, 'reveals a hidden word', x + 16, y + 52, '14px Georgia, serif', '#8b93a5');
-  button(ctx, ui, x + 216, y + 14, 96, 56, 'HINT (H)', 'bold 16px Arial, sans-serif', game.hintsLeft > 0 ? C.blue : '#3a4356', '#fff', () => game.useHint(performance.now()));
+  button(ctx, ui, x + 216, y + 14, 96, 56, 'HINT (TAB)', 'bold 16px Arial, sans-serif', game.hintsLeft > 0 ? C.blue : '#3a4356', '#fff', () => game.useHint(performance.now()));
   y += 96;
   // Best word + words left.
   panel(ctx, x, y, 328, 110, C.bg2, '#2c3750');
@@ -241,8 +241,9 @@ function drawRightPanel(ctx, game, ui, now) {
     text(ctx, 'Finish strong — no round after this', x + 16, y + 56, '16px Georgia, serif', C.paper);
   }
   y += 96;
-  // Sound.
-  button(ctx, ui, x, y, 328, 44, isMuted() ? 'SOUND: OFF  (M)' : 'SOUND: ON  (M)', 'bold 15px Arial, sans-serif', C.bg2, C.paper, () => toggleMute());
+  // Sound (button only — v3 removed the M shortcut: M is a letter, and any
+  // word containing it could not be typed).
+  button(ctx, ui, x, y, 328, 44, isMuted() ? 'SOUND: OFF' : 'SOUND: ON', 'bold 15px Arial, sans-serif', C.bg2, C.paper, () => toggleMute());
 }
 
 function drawBoard(ctx, game, now) {
@@ -251,22 +252,8 @@ function drawBoard(ctx, game, now) {
   const ban = game.banSet();
   const last = game.current.path.length > 0 ? game.current.path[game.current.path.length - 1] : -1;
   const hintSet = new Set(game.hintPath && now < game.hintPath.until ? game.hintPath.path : []);
-  // Current word above the board, with a points preview on the same line.
-  const cur = game.current.word;
-  const cx = BOARD.x;
-  const boardRight = BOARD.x + size * (BOARD.cell + BOARD.gap) - BOARD.gap;
-  if (cur) {
-    text(ctx, cur.toUpperCase().split('').join(' '), cx, BOARD.y - 10, 'bold 30px Georgia, serif', C.paper, 'left');
-    const usesBan = [...cur].some((c) => ban.has(c));
-    if (cur.length >= GAME.minWordLen && !usesBan) {
-      const preview = wordScore(cur.length, game.round().banMult, Math.min(game.chain + 1, GAME.chainCap));
-      text(ctx, `worth ~${preview.toLocaleString('en-US')} — ENTER to score`, boardRight, BOARD.y - 10, '15px Arial, sans-serif', C.goldSoft, 'right');
-    } else if (usesBan) {
-      text(ctx, 'uses the banned letter!', boardRight, BOARD.y - 10, 'bold 15px Arial, sans-serif', C.red, 'right');
-    }
-  } else {
-    text(ctx, 'Click letters to spell a word', cx, BOARD.y - 10, '16px Georgia, serif', '#8b93a5', 'left');
-  }
+  // v3: the current word no longer draws here — it lives in the strip above
+  // the board (drawStrip), so it never collides with the top bar.
   // Tiles, with a shake when a bad word lands.
   const shake = now < game.shakeUntil ? (Math.random() - 0.5) * 10 : 0;
   for (let r = 0; r < size; r++) {
@@ -308,36 +295,78 @@ function drawBoard(ctx, game, now) {
   return by;
 }
 
-function drawEvent(ctx, game, now) {
-  if (!game.event || now > game.event.until) return;
-  const ev = game.event;
-  const fade = Math.min(1, (ev.until - now) / 400);
-  const color = ev.kind === 'good' ? C.gold : ev.kind === 'bad' ? C.red : C.blue;
-  // A dark pill behind the event so it reads over the tiles.
-  ctx.save();
-  ctx.globalAlpha = fade;
-  ctx.font = 'bold 64px Georgia, serif';
-  const tw = ctx.measureText(ev.title).width;
-  ctx.font = 'bold 20px Arial, sans-serif';
-  const sw = ctx.measureText(ev.sub).width;
-  const pw = Math.max(tw, sw) + 56;
-  rr(ctx, 640 - pw / 2, 300, pw, 108, 16);
-  ctx.fillStyle = 'rgba(10,14,22,0.82)';
+// v3: ONE strip above the board that carries both jobs — the current word with
+// its points preview, and the score event when one is live. The old design drew
+// a giant event pill (108px tall, 64px type) over the middle of the board,
+// hiding 4-6 tiles in the two most important screenshots; every neighbour puts
+// its big moment in a strip that never covers the play area (WORDWELD's "Ready"
+// strip, WORD REACTOR's gold formula strip). The board moved down (BOARD.y
+// 96 -> 148) so the strip fits without covering any tile. The strip is one
+// line: title left, formula right, shrunk/truncated to fit.
+function drawStrip(ctx, game, now) {
+  const x = BOARD.x;
+  const w = GAME.gridSize * (BOARD.cell + BOARD.gap) - BOARD.gap;
+  const y = 84;
+  const h = 52;
+  const mid = y + h / 2 + 1;
+  const ev = game.event && now < game.event.until ? game.event : null;
+  if (ev) {
+    const fill = ev.kind === 'good' ? C.gold : ev.kind === 'bad' ? C.red : C.blue;
+    const fg = ev.kind === 'good' ? C.ink : '#fff';
+    const fade = Math.min(1, (ev.until - now) / 400);
+    ctx.save();
+    ctx.globalAlpha = fade;
+    rr(ctx, x, y, w, h, 10);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.font = 'bold 26px Georgia, serif';
+    const tw = ctx.measureText(ev.title).width;
+    let sub = ev.sub;
+    let subFont = 15;
+    ctx.font = `bold ${subFont}px Arial, sans-serif`;
+    while (subFont > 11 && tw + 32 + ctx.measureText(sub).width > w - 32) {
+      subFont -= 1;
+      ctx.font = `bold ${subFont}px Arial, sans-serif`;
+    }
+    while (tw + 32 + ctx.measureText(sub).width > w - 32 && sub.length > 4) {
+      sub = sub.slice(0, -2) + '…';
+    }
+    text(ctx, ev.title, x + 16, mid, 'bold 26px Georgia, serif', fg, 'left', 'middle');
+    text(ctx, sub, x + w - 16, mid, `bold ${subFont}px Arial, sans-serif`, fg, 'right', 'middle');
+    ctx.restore();
+    return;
+  }
+  // No event: the strip shows the word being spelled, with a points preview.
+  rr(ctx, x, y, w, h, 10);
+  ctx.fillStyle = C.bg2;
   ctx.fill();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#2c3750';
+  ctx.lineWidth = 2;
   ctx.stroke();
-  text(ctx, ev.title, 640, 348, 'bold 64px Georgia, serif', color, 'center');
-  text(ctx, ev.sub, 640, 388, 'bold 20px Arial, sans-serif', C.paper, 'center');
-  ctx.restore();
+  const cur = game.current.word;
+  if (cur) {
+    const ban = game.banSet();
+    const usesBan = [...cur].some((c) => ban.has(c));
+    text(ctx, cur.toUpperCase().split('').join(' '), x + 16, mid, 'bold 27px Georgia, serif', usesBan ? C.red : C.paper, 'left', 'middle');
+    if (cur.length >= GAME.minWordLen && !usesBan) {
+      const preview = wordScore(cur.length, game.round().banMult, Math.min(game.chain + 1, GAME.chainCap));
+      text(ctx, `worth ~${preview.toLocaleString('en-US')} — ENTER to score`, x + w - 16, mid, '15px Arial, sans-serif', C.goldSoft, 'right', 'middle');
+    } else if (usesBan) {
+      text(ctx, 'uses the banned letter!', x + w - 16, mid, 'bold 15px Arial, sans-serif', C.red, 'right', 'middle');
+    }
+  } else {
+    text(ctx, 'Click letters to spell a word', x + 16, mid, '16px Georgia, serif', '#8b93a5', 'left', 'middle');
+  }
 }
 
 function drawMedalToast(ctx, game, now) {
   if (!game.newMedal || now > game.newMedal.until) return;
   const m = game.newMedal;
-  panel(ctx, 440, 84, 400, 64, C.gold);
-  text(ctx, `★ MEDAL: ${m.name}`, 640, 110, 'bold 20px Arial, sans-serif', C.ink, 'center');
-  text(ctx, m.desc, 640, 136, '15px Georgia, serif', C.inkSoft, 'center');
+  // v3: moved below the strip (was y=84, overlapping it) — it now sits over
+  // the top row of tiles for 2.8s after a medal. Never in the screenshots.
+  panel(ctx, 440, 140, 400, 64, C.gold);
+  text(ctx, `★ MEDAL: ${m.name}`, 640, 166, 'bold 20px Arial, sans-serif', C.ink, 'center');
+  text(ctx, m.desc, 640, 192, '15px Georgia, serif', C.inkSoft, 'center');
 }
 
 function drawIntermission(ctx, game) {
@@ -370,7 +399,7 @@ function drawMenu(ctx, game, ui, now) {
     '1 · CLICK letters on the board (or TYPE them) to spell a word, 3+ letters.',
     '2 · ENTER scores it. Words inside 8 seconds of each other CHAIN up to x5.',
     '3 · A word with the banned letter dies — and breaks your chain.',
-    '4 · Hints (H) reveal a hidden word. 3 per game. 6 rounds, 60 seconds each.',
+    '4 · Hints (TAB) reveal a hidden word. 3 per game. 6 rounds, 60 seconds each.',
   ];
   how.forEach((line, i) => {
     text(ctx, line, 640, 380 + i * 32, '19px Georgia, serif', C.paper, 'center');
@@ -383,7 +412,7 @@ function drawMenu(ctx, game, ui, now) {
     text(ctx, `pays ${fmtMult(r.banMult)}`, x + 50, 606, '15px Arial, sans-serif', '#8b93a5', 'center');
   });
   button(ctx, ui, 490, 630, 300, 64, '▶  PLAY', 'bold 28px Arial, sans-serif', C.gold, C.ink, () => ui.start());
-  text(ctx, 'CLICK letters · TYPE to spell · ENTER score · H hint · M mute', 640, 716 - 8, '14px Arial, sans-serif', '#8b93a5', 'center');
+  text(ctx, 'CLICK letters · TYPE to spell · ENTER score · TAB hint', 640, 716 - 8, '14px Arial, sans-serif', '#8b93a5', 'center');
 }
 
 function drawGameOver(ctx, game, ui) {
@@ -436,11 +465,11 @@ export function draw(ctx, game, ui, now) {
   drawTopBar(ctx, game);
   drawLeftPanel(ctx, game, ui);
   drawRightPanel(ctx, game, ui, now);
+  drawStrip(ctx, game, now);
   const by = drawBoard(ctx, game, now);
   // Submit / clear under the board.
   button(ctx, ui, BOARD.x + 60, by, 200, 52, 'SCORE  (ENTER)', 'bold 18px Arial, sans-serif', C.gold, C.ink, () => game.submitWord(performance.now()));
   button(ctx, ui, BOARD.x + 280, by, 140, 52, 'CLEAR  (ESC)', 'bold 18px Arial, sans-serif', C.bg2, C.paper, () => game.clearSelection());
-  drawEvent(ctx, game, now);
   drawMedalToast(ctx, game, now);
   if (game.state === 'roundEnd') drawIntermission(ctx, game);
   if (game.state === 'gameOver') drawGameOver(ctx, game, ui);

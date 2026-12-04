@@ -7,6 +7,7 @@
 //   end   — the results screen: totals, best word, medals
 import { GAME, ROUNDS, wordScore, scoreFormula, fmtMult } from './config.js';
 import { findGridWords } from './trie.js';
+import { rankWords } from './common.js';
 import { dealGrid } from './grid.js';
 
 function seedGrid(game, roundIndex, seed) {
@@ -54,15 +55,17 @@ export function applyShot(game, shot, seed) {
     game.medals = new Set(['first-word', 'chain3', 'word1000']);
     game.stats = { submitted: 9, valid: 7, bestWord: 'planet', bestPoints: 1500, bestChain: 3 };
     const words = findGridWords(game.grid, GAME.gridSize, game.banSet(), GAME.minWordLen, game.found);
-    // Log the 4 longest real words from this board.
-    const picks = [...words].sort((a, b) => b.word.length - a.word.length).slice(0, 4);
+    // v3: log the most RECOGNIZABLE words, not the longest — the longest words
+    // on a Boggle board are the most obscure (v2 logged HEWER/MEWER/WAIKLY).
+    const ranked = rankWords(words);
+    const picks = ranked.slice(0, 4);
     let total = 0;
     picks.forEach((w, i) => {
       total += logWord(game, w.word, Math.min(i + 1, 3));
     });
     game.score = 12480;
-    // Pose the current selection on a real word.
-    const cur = [...words].sort((a, b) => b.word.length - a.word.length)[4] || words[0];
+    // Pose the current selection on a real word: a common 4-5 letter word.
+    const cur = ranked.find((w) => !picks.includes(w) && w.word.length >= 4 && w.word.length <= 5) || ranked[4] || ranked[0];
     if (cur) {
       game.current = { path: [...cur.path], word: cur.word };
       const pts = wordScore(cur.word.length, game.round().banMult, 3);
@@ -87,11 +90,13 @@ export function applyShot(game, shot, seed) {
     game.medals = new Set(['first-word', 'chain3', 'chain5', 'word1000', 'word2000', 'words10', 'score5000']);
     game.stats = { submitted: 21, valid: 18, bestWord: 'planet', bestPoints: 2400, bestChain: 5 };
     const words = findGridWords(game.grid, GAME.gridSize, game.banSet(), GAME.minWordLen, game.found);
-    const picks = [...words].sort((a, b) => b.word.length - a.word.length).slice(0, 6);
+    // v3: log recognizable words (see play shot).
+    const ranked = rankWords(words);
+    const picks = ranked.slice(0, 6);
     picks.forEach((w, i) => {
       logWord(game, w.word, Math.min(i + 1, 5));
     });
-    const cur = words.find((w) => !picks.includes(w)) || words[0];
+    const cur = ranked.find((w) => !picks.includes(w) && w.word.length >= 3 && w.word.length <= 5) || ranked[6] || ranked[0];
     if (cur) {
       game.current = { path: [...cur.path], word: cur.word };
       const pts = wordScore(cur.word.length, game.round().banMult, 5);
@@ -112,7 +117,8 @@ export function applyShot(game, shot, seed) {
     game.state = 'gameOver';
     game.timeLeftMs = 0;
     // A plausible log behind the panel.
-    const words = [...game.gridWords].sort((a, b) => b.word.length - a.word.length).slice(0, 4);
+    const ranked = rankWords([...game.gridWords]);
+    const words = ranked.slice(0, 4);
     words.forEach((w, i) => logWord(game, w.word, Math.min(i + 1, 3)));
     game.score = 41250;
     game.roundIndex = 5;

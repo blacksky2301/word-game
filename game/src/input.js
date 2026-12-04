@@ -2,10 +2,12 @@
 // Click tiles one by one (adjacency enforced, tap the last tile to undo),
 // or drag across them; Enter submits, Backspace undoes, Esc clears, H hints.
 import { GAME } from './config.js';
-import { sfx, toggleMute, isMuted } from './audio.js';
+import { sfx, isMuted } from './audio.js';
 
 // Grid geometry must match render.js: the board is drawn at BOARD.x/y with CELL size.
-export const BOARD = { x: 372, y: 96, cell: 128, gap: 10 };
+// v3: the board moved down (y 96 -> 148) and tiles shrank (128 -> 116) so the
+// event strip fits above the board without covering any tile.
+export const BOARD = { x: 372, y: 148, cell: 116, gap: 8 };
 
 export function cellAt(px, py) {
   const size = GAME.gridSize;
@@ -76,8 +78,13 @@ export function attachInput(canvas, game, ui) {
 
   window.addEventListener('keydown', (e) => {
     const now = performance.now();
-    if (e.key === 'm' || e.key === 'M') {
-      toggleMute();
+    // v3: NO bare-letter shortcuts during play. v1/v2 used H for hint and M for
+    // mute — but H and M are letters, so any word containing them could not be
+    // typed at all (typing "lam" stopped at "la" because M muted instead).
+    // Hint is Tab now; mute is the SOUND button only.
+    if (e.key === 'Tab' && game.state === 'playing') {
+      e.preventDefault();
+      game.useHint(now);
       return;
     }
     if (game.state === 'menu' && (e.key === 'Enter' || e.key === ' ')) {
@@ -95,8 +102,6 @@ export function attachInput(canvas, game, ui) {
       game.backspace();
     } else if (e.key === 'Escape') {
       game.clearSelection();
-    } else if (e.key === 'h' || e.key === 'H') {
-      game.useHint(now);
     } else if (/^[a-zA-Z]$/.test(e.key)) {
       game.typeLetter(e.key.toLowerCase());
     }

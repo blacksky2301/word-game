@@ -5,6 +5,7 @@
 import { GAME, ROUNDS, MEDALS, wordScore, scoreFormula, fmtMult } from './config.js';
 import { loadWords, buildTrie, isWord, findGridWords, spellPath } from './trie.js';
 import { dealGrid, adjacent } from './grid.js';
+import { rankWords } from './common.js';
 import { sfx } from './audio.js';
 
 export const STATES = ['menu', 'playing', 'roundEnd', 'gameOver'];
@@ -208,7 +209,9 @@ export class Game {
     if (this.state !== 'playing' || this.hintsLeft <= 0) return false;
     const remaining = findGridWords(this.grid, GAME.gridSize, this.banSet(), GAME.minWordLen, this.found);
     if (remaining.length === 0) return false;
-    const pick = remaining[Math.floor(Math.random() * remaining.length)];
+    // v3: hint a word the player will actually recognize — common words first,
+    // so the hint never points at an obscure entry like HEWER.
+    const pick = rankWords(remaining)[0];
     this.hintsLeft--;
     this.hintsUsedRound++;
     this.hintPath = { path: pick.path, word: pick.word, until: now + 2500 };
