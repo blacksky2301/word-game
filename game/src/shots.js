@@ -50,34 +50,34 @@ export function applyShot(game, shot, seed) {
     seedGrid(game, 1, seed);
     game.score = 12480;
     game.timeLeftMs = 37000;
-    game.chain = 2;
+    game.chain = 4;
     game.hintsLeft = 2;
     game.medals = new Set(['first-word', 'chain3', 'word1000']);
-    game.stats = { submitted: 9, valid: 7, bestWord: 'planet', bestPoints: 1500, bestChain: 3 };
+    game.stats = { submitted: 9, valid: 7, bestWord: 'planet', bestPoints: 1500, bestChain: 4 };
     const words = findGridWords(game.grid, GAME.gridSize, game.banSet(), GAME.minWordLen, game.found);
     // v3: log the most RECOGNIZABLE words, not the longest — the longest words
     // on a Boggle board are the most obscure (v2 logged HEWER/MEWER/WAIKLY).
+    // v4: the word in the event strip is the newest log entry, still lit on
+    // the board — one consistent moment (chain x1 -> x4 up the log).
     const ranked = rankWords(words);
-    const picks = ranked.slice(0, 4);
+    const cur = ranked.find((w, i) => i >= 4 && w.word.length >= 4 && w.word.length <= 5) || ranked[0];
+    const picks = ranked.filter((w) => w !== cur).slice(0, 3);
     let total = 0;
     picks.forEach((w, i) => {
-      total += logWord(game, w.word, Math.min(i + 1, 3));
+      total += logWord(game, w.word, i + 1);
     });
+    total += logWord(game, cur.word, 4);
     game.score = 12480;
-    // Pose the current selection on a real word: a common 4-5 letter word.
-    const cur = ranked.find((w) => !picks.includes(w) && w.word.length >= 4 && w.word.length <= 5) || ranked[4] || ranked[0];
-    if (cur) {
-      game.current = { path: [...cur.path], word: cur.word };
-      const pts = wordScore(cur.word.length, game.round().banMult, 3);
-      game.event = {
-        title: `${cur.word.toUpperCase()}! +${pts.toLocaleString('en-US')}`,
-        sub: scoreFormula(cur.word.length, game.round().banMult, 3, pts) + ' · CHAIN x3',
-        kind: 'good',
-        until: now + 60000,
-      };
-    }
+    game.current = { path: [...cur.path], word: cur.word };
+    const pts = wordScore(cur.word.length, game.round().banMult, 4);
+    game.event = {
+      title: `${cur.word.toUpperCase()}! +${pts.toLocaleString('en-US')}`,
+      sub: scoreFormula(cur.word.length, game.round().banMult, 4, pts) + ' · CHAIN x4',
+      kind: 'good',
+      until: now + 60000,
+    };
     game.roundScore = total;
-    game.roundWords = picks.length;
+    game.roundWords = picks.length + 1;
     return;
   }
   if (shot === 'chain') {
@@ -91,24 +91,26 @@ export function applyShot(game, shot, seed) {
     game.stats = { submitted: 21, valid: 18, bestWord: 'planet', bestPoints: 2400, bestChain: 5 };
     const words = findGridWords(game.grid, GAME.gridSize, game.banSet(), GAME.minWordLen, game.found);
     // v3: log recognizable words (see play shot).
+    // v4: four scoring words rebuilding the chain after a banned word died,
+    // the x5 word on top of the log and still lit on the board.
     const ranked = rankWords(words);
-    const picks = ranked.slice(0, 6);
+    const cur = ranked.find((w, i) => i >= 5 && w.word.length >= 3 && w.word.length <= 5) || ranked[0];
+    const picks = ranked.filter((w) => w !== cur).slice(0, 4);
     picks.forEach((w, i) => {
-      logWord(game, w.word, Math.min(i + 1, 5));
+      logWord(game, w.word, i + 1);
     });
-    const cur = ranked.find((w) => !picks.includes(w) && w.word.length >= 3 && w.word.length <= 5) || ranked[6] || ranked[0];
-    if (cur) {
-      game.current = { path: [...cur.path], word: cur.word };
-      const pts = wordScore(cur.word.length, game.round().banMult, 5);
-      game.event = {
-        title: `CHAIN x5! +${pts.toLocaleString('en-US')}`,
-        sub: `${cur.word.toUpperCase()} · ` + scoreFormula(cur.word.length, game.round().banMult, 5, pts),
-        kind: 'good',
-        until: now + 60000,
-      };
-    }
+    logWord(game, cur.word, 5);
+    game.wordLog.push({ word: 'boat', points: 0, formula: 'has the banned O — chain broken', died: true, round: 4 });
+    game.current = { path: [...cur.path], word: cur.word };
+    const pts = wordScore(cur.word.length, game.round().banMult, 5);
+    game.event = {
+      title: `CHAIN x5! +${pts.toLocaleString('en-US')}`,
+      sub: `${cur.word.toUpperCase()} · ` + scoreFormula(cur.word.length, game.round().banMult, 5, pts),
+      kind: 'good',
+      until: now + 60000,
+    };
     game.roundScore = 7400;
-    game.roundWords = picks.length;
+    game.roundWords = picks.length + 1;
     return;
   }
   if (shot === 'end') {

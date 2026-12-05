@@ -150,9 +150,14 @@ export class Game {
       this.bannedHitsRound++;
       this.chain = 0;
       this.shakeUntil = now + 350;
+      const bad = [...word].filter((c) => ban.has(c)).join(', ').toUpperCase();
+      // v4: the death goes in the log too (Roofline pattern) — the log teaches
+      // the risk, not just the wins.
+      this.wordLog.unshift({ word, points: 0, formula: `has the banned ${bad} — chain broken`, died: true, round: this.roundIndex + 1 });
+      if (this.wordLog.length > 7) this.wordLog.pop();
       this.event = {
         title: 'BANNED LETTER!',
-        sub: `"${word.toUpperCase()}" uses ${[...word].filter((c) => ban.has(c)).join(', ').toUpperCase()} — chain broken`,
+        sub: `"${word.toUpperCase()}" uses ${bad} — chain broken`,
         kind: 'bad',
         until: now + 1800,
       };
@@ -163,6 +168,14 @@ export class Game {
     if (!isWord(word) || this.found.has(word)) {
       this.chain = 0;
       this.shakeUntil = now + 300;
+      this.wordLog.unshift({
+        word,
+        points: 0,
+        formula: this.found.has(word) ? 'already in your log' : 'not in the dictionary',
+        died: true,
+        round: this.roundIndex + 1,
+      });
+      if (this.wordLog.length > 7) this.wordLog.pop();
       this.event = {
         title: this.found.has(word) ? 'ALREADY FOUND' : 'NOT A WORD',
         sub: this.found.has(word) ? `"${word.toUpperCase()}" is already in your log` : `"${word.toUpperCase()}" is not in the dictionary`,

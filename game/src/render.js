@@ -117,9 +117,30 @@ function drawTopBar(ctx, game) {
   panel(ctx, 0, 0, W, 72, C.bg2);
   text(ctx, 'BROKEN TYPE', 20, 30, 'bold 30px Georgia, serif', C.paper);
   text(ctx, 'the banned-letter word game', 20, 56, '15px Georgia, serif', C.goldSoft);
-  // Round + timer in the middle.
+  // Round ladder + timer in the middle. v4: the six bans as chips — past
+  // dimmed, current gold, future outline — so the escalation (E x3 ... EA x4)
+  // is visible in every frame, not just on the menu.
   const round = game.round();
-  text(ctx, `${round.label}  ·  ${game.roundIndex + 1}/6`, 640, 26, 'bold 20px Arial, sans-serif', C.paper, 'center');
+  const chipW = 46;
+  const chipH = 24;
+  const chipGap = 6;
+  const ladderW = ROUNDS.length * chipW + (ROUNDS.length - 1) * chipGap;
+  const rl = game.roundIndex === ROUNDS.length - 1 ? 'FINAL' : `ROUND ${game.roundIndex + 1}`;
+  text(ctx, `${rl} · ${game.roundIndex + 1}/6`, 640 - ladderW / 2 - 14, 21, 'bold 15px Arial, sans-serif', C.paper, 'right', 'middle');
+  ROUNDS.forEach((r, i) => {
+    const cx = 640 - ladderW / 2 + i * (chipW + chipGap);
+    const cur = i === game.roundIndex;
+    const done = i < game.roundIndex;
+    rr(ctx, cx, 8, chipW, chipH, 6);
+    if (cur || done) {
+      ctx.fillStyle = cur ? C.gold : '#2c3750';
+      ctx.fill();
+    }
+    ctx.strokeStyle = cur ? '#b57a1e' : '#3a4356';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    text(ctx, r.ban.toUpperCase(), cx + chipW / 2, 21, 'bold 14px Arial, sans-serif', cur ? C.ink : done ? '#8b93a5' : C.paper, 'center', 'middle');
+  });
   const frac = Math.max(0, game.timeLeftMs / (GAME.roundSeconds * 1000));
   const tw = 360;
   rr(ctx, 640 - tw / 2, 38, tw, 16, 8);
@@ -177,6 +198,14 @@ function drawLeftPanel(ctx, game, ui) {
   } else {
     game.wordLog.slice(0, 6).forEach((e, i) => {
       const ey = y + 56 + i * 27;
+      if (e.died) {
+        // v4: deaths and rejects sit in the log in red — the risk, on record.
+        const label = `✗ ${e.word.toUpperCase()}`;
+        text(ctx, label, x + 14, ey, 'bold 17px Arial, sans-serif', C.red);
+        const wWidth = ctx.measureText(label).width;
+        text(ctx, e.formula, x + 24 + wWidth, ey, '12px Arial, sans-serif', '#a56a6a');
+        return;
+      }
       text(ctx, e.word.toUpperCase(), x + 14, ey, 'bold 17px Arial, sans-serif', C.paper);
       const wWidth = ctx.measureText(e.word.toUpperCase()).width;
       text(ctx, e.formula, x + 24 + wWidth, ey, '12px Arial, sans-serif', '#8b93a5');
@@ -397,7 +426,7 @@ function drawMenu(ctx, game, ui, now) {
   text(ctx, 'ONE RULE: SPELL WORDS WITHOUT THE BROKEN LETTER', 640, 316, 'bold 19px Arial, sans-serif', C.redDark, 'center');
   const how = [
     '1 · CLICK letters on the board (or TYPE them) to spell a word, 3+ letters.',
-    '2 · ENTER scores it. Words inside 8 seconds of each other CHAIN up to x5.',
+    '2 · ENTER scores it: length² × 10 × BAN × CHAIN. Fast words CHAIN up to x5.',
     '3 · A word with the banned letter dies — and breaks your chain.',
     '4 · Hints (TAB) reveal a hidden word. 3 per game. 6 rounds, 60 seconds each.',
   ];
@@ -412,17 +441,31 @@ function drawMenu(ctx, game, ui, now) {
     text(ctx, `pays ${fmtMult(r.banMult)}`, x + 50, 606, '15px Arial, sans-serif', '#8b93a5', 'center');
   });
   button(ctx, ui, 490, 630, 300, 64, '▶  PLAY', 'bold 28px Arial, sans-serif', C.gold, C.ink, () => ui.start());
+  // v4 demo chips flanking PLAY: the twist as a picture — a clean word
+  // scores, a word with the banned letter dies (DOVETAIL's cover demo).
+  panel(ctx, 110, 630, 340, 64, '#1d2b22', C.green);
+  text(ctx, 'GLUE ✓', 132, 658, 'bold 24px Georgia, serif', C.paper);
+  text(ctx, 'clean word · scores +1,200', 132, 684, '14px Arial, sans-serif', '#9fd8b4');
+  panel(ctx, 830, 630, 340, 64, '#2e1d22', C.red);
+  text(ctx, 'BOAT ✗', 852, 658, 'bold 24px Georgia, serif', C.paper);
+  text(ctx, 'banned O inside · the word dies', 852, 684, '14px Arial, sans-serif', '#e8a0a0');
   text(ctx, 'CLICK letters · TYPE to spell · ENTER score · TAB hint', 640, 716 - 8, '14px Arial, sans-serif', '#8b93a5', 'center');
 }
 
 function drawGameOver(ctx, game, ui) {
   ctx.fillStyle = 'rgba(10,14,22,0.82)';
   ctx.fillRect(0, 0, W, H);
-  panel(ctx, 290, 90, 700, 540, C.paper);
-  text(ctx, 'GAME OVER', 640, 160, 'bold 56px Georgia, serif', C.ink, 'center');
-  text(ctx, 'The press stops. Here is your edition.', 640, 196, '20px Georgia, serif', C.inkSoft, 'center');
-  text(ctx, game.score.toLocaleString('en-US'), 640, 280, 'bold 72px Arial, sans-serif', C.redDark, 'center');
-  text(ctx, 'TOTAL SCORE', 640, 310, 'bold 16px Arial, sans-serif', C.inkSoft, 'center');
+  panel(ctx, 260, 70, 760, 580, C.paper);
+  // v4: the results are a newspaper edition — masthead, rules, medal pills —
+  // the letterpress world the menu promises, paid off at the end.
+  text(ctx, 'T H E   B R O K E N   T Y P E   G A Z E T T E', 640, 108, 'bold 17px Georgia, serif', C.inkSoft, 'center');
+  ctx.fillStyle = C.ink;
+  ctx.fillRect(320, 120, 640, 3);
+  ctx.fillRect(320, 127, 640, 1);
+  text(ctx, 'GAME OVER', 640, 182, 'bold 56px Georgia, serif', C.ink, 'center');
+  text(ctx, 'Six rounds · the press stops · here is your edition.', 640, 214, '20px Georgia, serif', C.inkSoft, 'center');
+  text(ctx, game.score.toLocaleString('en-US'), 640, 292, 'bold 72px Arial, sans-serif', C.redDark, 'center');
+  text(ctx, 'TOTAL SCORE', 640, 322, 'bold 16px Arial, sans-serif', C.inkSoft, 'center');
   const rows = [
     ['Words found', String(game.stats.valid)],
     ['Best word', game.stats.bestWord ? `${game.stats.bestWord.toUpperCase()}  +${game.stats.bestPoints.toLocaleString('en-US')}` : '—'],
@@ -431,20 +474,41 @@ function drawGameOver(ctx, game, ui) {
     ['Medals', `${game.medals.size}/${MEDALS.length}`],
   ];
   rows.forEach((r, i) => {
-    const y = 350 + i * 34;
+    const y = 362 + i * 34;
     text(ctx, r[0], 420, y, '19px Georgia, serif', C.inkSoft);
     text(ctx, r[1], 860, y, 'bold 19px Arial, sans-serif', C.ink, 'right');
   });
-  // Medal names earned, wrapped to two lines so they never overflow the panel.
-  const names = MEDALS.filter((m) => game.medals.has(m.id)).map((m) => m.name);
+  // Medal pills, packed into centered rows.
+  const names = MEDALS.filter((m) => game.medals.has(m.id)).map((m) => `★ ${m.name}`);
   if (names.length > 0) {
-    const half = Math.ceil(names.length / 2);
-    text(ctx, `★ ${names.slice(0, half).join(' · ')}`, 640, 522, '15px Georgia, serif', C.gold, 'center');
-    text(ctx, names.slice(half).join(' · '), 640, 544, '15px Georgia, serif', C.gold, 'center');
+    ctx.font = 'bold 14px Arial, sans-serif';
+    const pillRows = [[]];
+    let rowW = 0;
+    names.forEach((n) => {
+      const w = Math.ceil(ctx.measureText(n).width) + 26;
+      if (rowW + w > 680 && pillRows[pillRows.length - 1].length > 0) {
+        pillRows.push([]);
+        rowW = 0;
+      }
+      pillRows[pillRows.length - 1].push({ n, w });
+      rowW += w + 8;
+    });
+    pillRows.slice(0, 2).forEach((row, ri) => {
+      const tw = row.reduce((s, p) => s + p.w, 0) + (row.length - 1) * 8;
+      let px = 640 - tw / 2;
+      const py = 512 + ri * 38;
+      row.forEach((p) => {
+        rr(ctx, px, py, p.w, 30, 15);
+        ctx.fillStyle = C.gold;
+        ctx.fill();
+        text(ctx, p.n, px + p.w / 2, py + 16, 'bold 14px Arial, sans-serif', C.ink, 'center', 'middle');
+        px += p.w + 8;
+      });
+    });
   } else {
-    text(ctx, 'No medals this time — the type was unkind.', 640, 532, '15px Georgia, serif', C.gold, 'center');
+    text(ctx, 'No medals this time — the type was unkind.', 640, 540, '15px Georgia, serif', C.gold, 'center');
   }
-  button(ctx, ui, 490, 566, 300, 48, 'PLAY AGAIN  (R)', 'bold 20px Arial, sans-serif', C.gold, C.ink, () => ui.start());
+  button(ctx, ui, 490, 592, 300, 48, 'PLAY AGAIN  (R)', 'bold 20px Arial, sans-serif', C.gold, C.ink, () => ui.start());
 }
 
 export function draw(ctx, game, ui, now) {
